@@ -1,0 +1,25 @@
+[project]
+name = "microtroch"
+version = "1.0.0"
+dependencies = [
+  "numpy>=2",
+  "matplotlib"
+]
+requires-python = "==3.12.9"
+authors = [
+  {name = "Romain Poggi", email = "romain.poggi@polytechnique.edu"},
+]
+maintainers = [
+  {name = "Romain Poggi", email = "romain.poggi@polytechnique.edu"}
+]
+description = "Micrograd and torch-like autodiff, optimisation"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICEN[CS]E.*"]
+keywords = ["torch", "micrograd", "autodiff", "deep-learning", "neural-networks"]
+classifiers = [
+  "Programming Language :: Python"
+]
+
+[project.urls]
+Repository = "https://github.com/rompoggi/microtorch.git"

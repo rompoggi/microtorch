@@ -1,4 +1,6 @@
-import math
+# import math
+from math import exp
+
 
 class Float:
     def __init__(self, value: float, _children = (), _op = ''):
@@ -67,45 +69,51 @@ class Float:
 
     ### Activation function
     def tanh(self):
-        val = (math.exp(2 * self.value) - 1) / (math.exp(2 * self.value) + 1)
+        """tanh(x) = sinh(x) / cosh(x) = exp(x) - exp(-x) / exp(x) + exp(-x) = sign(x)* (1 - exp(-2|x|)) / (1 + exp(-2|x|))"""
+        # val = (exp(2 * self.value) - 1) / (exp(2 * self.value) + 1) # overflow when x>= 355, and subtracting 1 could cause catastrophic cancellation when x is near 0.
+        s = 1 if self.value >= 0 else -1
+        val = s * (1 - exp(-2*abs(self.value))) / (1 + exp(-2 * abs(self.value))) # when x is near 0, we still have the issue with exp(x) - 1, so we would need math.expm1 builtin which is more accurate.
         out = Float(val, (self,), "tanh")
 
         def _backward():
-            self.grad += (
-                1
-                - (math.exp(2 * self.value) - 1) ** 2
-                / (math.exp(2 * self.value) + 1) ** 2
-            ) * out.grad
+            f"""d/dx tanh(x) = 4 * (exp(x) + exp(-x))^(-2)"""
+            # self.grad += (
+            #     1
+            #     - (math.exp(2 * self.value) - 1) ** 2
+            #     / (math.exp(2 * self.value) + 1) ** 2
+            # ) * out.grad
+            # self.grad += 4 * out.grad * (exp(self.value) + exp(-self.value))**(-2) # might be more stable
+            self.grad += (1 - out.value**2) * out.grad # reuse computation, stable if call is stable
 
         out._backward = _backward
         return out
 
-    def relu(self):
+    def relu(self): # relu(x) = max(x, 0)
         val = (self.value >= 0) * self.value
         out = Float(val, (self,), "ReLU")
 
-        def _backward():
-            self.grad = out.grad if (out.grad > 0) else 0.0
+        def _backward(): # d/dx = 1 if x > 0 else 0.
+            self.grad += out.grad if (self.value > 0) else 0.0
 
         out._backward = _backward
         return out
 
     def sigmoid(self):
-        out  = Float(1 / (1+math.exp(-self.value)), (self,), _op='sigmoid')
+        out = Float(1 / (1+exp(-self.value)), (self,), _op='sigmoid')
 
         def _backward():
-            self.grad = (1/(1 + math.exp(-self.value))) * (1 - 1/(1 + math.exp(-self.value))) * out.grad
+            self.grad += (1/(1 + exp(-self.value))) * (1 - 1/(1 + exp(-self.value))) * out.grad
 
         out._backward = _backward
         return out
 
-    def datan(self): # 1 / (1+x^2)
-        out = Float(1 / (1+self.value**2), (self,), op_="(1+x**2)**-1")
-        def _backward():
-            self.grad = - out.grad * (2 * self.value) / (1 + self.value**2)**2
+    # def datan(self): # 1 / (1+x^2)
+    #     out = Float(1 / (1+self.value**2), (self,), _op="(1+x**2)**-1")
+    #     def _backward():
+    #         self.grad = - out.grad * (2 * self.value) / (1 + self.value**2)**2
 
-        self._backward = _backward
-        return out
+    #     self._backward = _backward
+    #     return out
 
     def backward(self):
         """Comptues topological sort of children in the graph."""

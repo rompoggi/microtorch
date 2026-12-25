@@ -6,10 +6,11 @@ Inspiration from Andrej Karpathy's [Micrograd](https://github.com/karpathy/micro
 
 ![microtorch logo](microtorch.png)
 
-## 1. Setup - with uv
+## Usage
+
+Install [uv](https://docs.astral.sh/uv/) and run an experiment of the paper:
 
 ```bash
-uv sync
 uv run main.py
 ```
 

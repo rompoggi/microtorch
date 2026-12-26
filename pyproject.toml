@@ -1,5 +1,5 @@
 [project]
-name = "microtroch"
+name = "microtorch"
 version = "1.0.0"
 dependencies = [
   "numpy>=2",

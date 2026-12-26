@@ -99,7 +99,10 @@ class Float:
         return out
 
     def sigmoid(self):
-        out = Float(1 / (1+exp(-self.value)), (self,), _op='sigmoid')
+        # value = 1 / (1 + exp(-self.value)) # unstable when x is negative, with overflow for x=800. 
+        # https://stackoverflow.com/questions/51976461/optimal-way-of-defining-a-numerically-stable-sigmoid-function-for-a-list-in-pyth
+        value = (1 / (1 + exp(-self.value))) if (self.value >= 0) else exp(self.value) / (1 + exp(self.value))
+        out = Float(value, (self,), _op='sigmoid')
 
         def _backward():
             self.grad += (1/(1 + exp(-self.value))) * (1 - 1/(1 + exp(-self.value))) * out.grad

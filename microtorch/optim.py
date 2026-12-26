@@ -21,6 +21,7 @@ class Optimizer:
 
 class Adam(Optimizer):
     def __init__(self, params: list[Float], lr: float=0.001, betas=(0.9, 0.999), eps: float=1e-08, weight_decay: float=0.0, maximize: bool=False):
+        """Known issue is we have a copy of the weights, so if grads are changed by hand before optimizer step, this is ignored."""
         self.name: str = "Adam"
         self.params = params
         self.lr: float = lr
@@ -37,7 +38,7 @@ class Adam(Optimizer):
         self._theta = np.array([p.value for p in self.params])
 
     def step(self):
-        self._gt = np.array([p.grad for p in self.params]) * (-1.0 if self.maximize else 1.0)
+        self._gt = np.array([p.grad for p in self.params]) * (-1.0 if self.maximize else 1.0) # invert gradient direction if maximize is True
         if self.weight_decay > 0.0:
             self._gt = self._gt + self.weight_decay * self._theta
 
@@ -48,9 +49,10 @@ class Adam(Optimizer):
         self._theta = self._theta - self.lr * mth  / (np.sqrt(vth) + self.eps)
         for p, theta in zip(self.params, self._theta):
             p.value = theta
+        self._t += 1.0 # so bias correction is correctly applied
 
-class SGD(Optimizer):
-    def __init__(self, lr:float, momentum: float):
-        self.name: str = "SGD"
-        self.lr = lr
-        self.momentum = momentum
+# class SGD(Optimizer): # not implemented yet
+#     def __init__(self, lr:float, momentum: float):
+#         self.name: str = "SGD"
+#         self.lr = lr
+#         self.momentum = momentum

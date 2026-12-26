@@ -2,9 +2,13 @@
 
 Micrograd & Tensors implementation. Project for educational purposes. 
 
-Inspiration from Andrej Karpathy's [Micrograd](https://github.com/karpathy/micrograd) with extra functionalities. The project is at an early stage. I plan to add Tensors and more general neural net modules in the future.
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
 
-![microtorch logo](microtorch.png)
+Inspiration from Andrej Karpathy's [Micrograd](https://github.com/karpathy/micrograd) with extra functionalities. The project is at an early stage. I plan to add Tensors and more general neural net modules in the future. See [NEXT.md](NEXT.md) for future work.
+
+<!-- ![microtorch logo](microtorch.png) -->
+<img src="microtorch.png" alt="microtroch logo" width="300"/>
+
 
 ## Usage
 

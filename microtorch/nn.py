@@ -21,13 +21,13 @@ class Neuron(Module):
     def __init__(self, nin, fn: str = "tanh"):
         self.w = [Float(random.uniform(-1, 1)) for _ in range(nin)]
         self.b = Float(random.uniform(-1, 1))
-        self.fn: str = fn
+        self._fn: str = fn
 
     def __call__(self, x):
         z = sum((xi * wi for (xi, wi) in zip(x, self.w)), self.b)
-        if self.fn == "tanh":
+        if self._fn == "tanh":
             return z.tanh()
-        elif self.fn == "lin":
+        elif self._fn == "lin":
             return z
         else:
             return z.sigmoid()
@@ -52,6 +52,17 @@ class Layer(Module):
     
     def __repr__(self):
         return f"Layer({", ".join(str(neur) for neur in self.neurons)})"
+    
+    @property
+    def fn(self):
+        return self._fn
+    
+    @fn.setter
+    def fn(self, value):
+        self._fn = value
+        for n in self.neurons:
+            n.fn = value
+
 
 class MLP(Module):
     def __init__(self, nin, nouts):
@@ -63,7 +74,7 @@ class MLP(Module):
         """
         sizes = [nin] + nouts
         self.layers = [Layer(sizes[i], sizes[i+1]) for i in range(len(sizes)-1)]
-        self.layers[-1].fn = "lin"
+        self.layers[-1]._fn = "lin"
 
     def parameters(self):
         return [p for layer in self.layers for p in layer.parameters()]

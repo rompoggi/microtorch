@@ -4,7 +4,7 @@ from .colors import color, Colors
 
 class MicrotorchError(Exception):
     def __init__(self, message, errors):
-        super.__init__(message)
+        super().__init__(message)
         
         self.errors = errors
         
@@ -12,7 +12,6 @@ class MicrotorchError(Exception):
         return color(self.message, Colors.RED)
 
 # Possible errors:
-# ShapeError
-# KernelError
-# MemoryError
-#
+#   ShapeError
+#   KernelError
+#   MemoryError

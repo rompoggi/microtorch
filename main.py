@@ -18,5 +18,5 @@ if __name__ == "__main__":
     print(f"{b=}")
     print(f"{out=}")
 
-    print(f"{len(a)=}", len(a))
+    print(f"{len(a)=}")
     print(f"{a[0:2]=}")

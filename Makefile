@@ -5,8 +5,7 @@ $(LIB): $(SRC)
 	mkdir -p $(dir $(LIB))
 	cc -O3 -Wall -shared -fPIC $(SRC) -o $(LIB) -lm
 
-run: $(LIB)
-	uv run main.py
-
 clean:
 	rm -rf $(dir $(LIB))
+
+.PHONY: run clean

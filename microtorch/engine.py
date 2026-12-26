@@ -1,6 +1,4 @@
-# import math
 from math import exp
-
 
 class Float:
     def __init__(self, value: float, _children = (), _op = ''):
@@ -99,7 +97,7 @@ class Float:
         return out
 
     def sigmoid(self):
-        # value = 1 / (1 + exp(-self.value)) # unstable when x is negative, with overflow for x=800. 
+        # value = 1 / (1 + exp(-self.value)) # unstable when x is negative, with overflow for x=800.
         # https://stackoverflow.com/questions/51976461/optimal-way-of-defining-a-numerically-stable-sigmoid-function-for-a-list-in-pyth
         value = (1 / (1 + exp(-self.value))) if (self.value >= 0) else exp(self.value) / (1 + exp(self.value))
         out = Float(value, (self,), _op='sigmoid')

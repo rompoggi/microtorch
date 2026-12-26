@@ -29,25 +29,26 @@ class Adam(Optimizer):
         self.beta2: float = betas[1]
         self.eps: float = eps
         self.weight_decay: float = weight_decay
-        self.maximize: bool = False
+        self.maximize: bool = maximize # was False, caused an issue where passed param was ignored.
 
         self._t = 1.0
         self._gt = np.zeros_like(params, dtype=float)
         self._mt = np.zeros_like(params, dtype=float)
         self._vt = np.zeros_like(params, dtype=float)
-        self._theta = np.array([p.value for p in self.params])
+        # self._theta = np.array([p.value for p in self.params])  No need to store theta here, can be done at each step
 
     def step(self):
+        _theta = np.array([p.value for p in self.params])
         self._gt = np.array([p.grad for p in self.params]) * (-1.0 if self.maximize else 1.0) # invert gradient direction if maximize is True
         if self.weight_decay > 0.0:
-            self._gt = self._gt + self.weight_decay * self._theta
+            self._gt = self._gt + self.weight_decay * _theta
 
         self._mt = self.beta1 * self._mt + (1 - self.beta1) * self._gt
         self._vt = self.beta2 * self._vt + (1-self.beta2) * self._gt**2
         mth = self._mt / (1 - self.beta1**self._t)
         vth = self._vt / (1 - self.beta2**self._t)
-        self._theta = self._theta - self.lr * mth  / (np.sqrt(vth) + self.eps)
-        for p, theta in zip(self.params, self._theta):
+        _theta = _theta - self.lr * mth  / (np.sqrt(vth) + self.eps)
+        for p, theta in zip(self.params, _theta):
             p.value = theta
         self._t += 1.0 # so bias correction is correctly applied
 

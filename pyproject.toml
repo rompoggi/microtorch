@@ -15,7 +15,7 @@ maintainers = [
 description = "Micrograd and torch-like autodiff, optimisation"
 readme = "README.md"
 license = "MIT"
-license-files = ["LICEN[CS]E.*"]
+license-files = ["LICENSE"]
 keywords = ["torch", "micrograd", "autodiff", "deep-learning", "neural-networks"]
 classifiers = [
   "Programming Language :: Python"

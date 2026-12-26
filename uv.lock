@@ -104,7 +104,7 @@ wheels = [
 ]
 
 [[package]]
-name = "microtroch"
+name = "microtorch"
 version = "1.0.0"
 source = { virtual = "." }
 dependencies = [

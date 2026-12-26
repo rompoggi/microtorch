@@ -14,6 +14,8 @@
 
 7) Wheels, so that we don't need a C compiler to run the code.
 
+8) Add unittests maybe, if I'm not too lazy.
+
 The structure aimed for would be something along the lines of:
 
 ```

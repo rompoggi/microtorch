@@ -6,6 +6,8 @@ Micrograd & Tensors implementation. Project for educational purposes.
 
 Inspiration from Andrej Karpathy's [Micrograd](https://github.com/karpathy/micrograd) with extra functionalities. The project is at an early stage. I plan to add Tensors and more general neural net modules in the future. See [NEXT.md](NEXT.md) for future work.
 
+On the use  of AI: I want to restrain myself from using LLMs as much as possible to gain deep understanding of the concepts.
+
 <!-- ![microtorch logo](microtorch.png) -->
 <img src="microtorch.png" alt="microtroch logo" width="300"/>
 

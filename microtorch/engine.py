@@ -103,18 +103,11 @@ class Float:
         out = Float(value, (self,), _op='sigmoid')
 
         def _backward():
-            self.grad += (1/(1 + exp(-self.value))) * (1 - 1/(1 + exp(-self.value))) * out.grad
+            # self.grad += (1/(1 + exp(-self.value))) * (1 - 1/(1 + exp(-self.value))) * out.grad # same unstability issue as before.
+            self.grad += out.value * (1 - out.value) # inherents the stability from before + avoids recomputing things.
 
         out._backward = _backward
         return out
-
-    # def datan(self): # 1 / (1+x^2)
-    #     out = Float(1 / (1+self.value**2), (self,), _op="(1+x**2)**-1")
-    #     def _backward():
-    #         self.grad = - out.grad * (2 * self.value) / (1 + self.value**2)**2
-
-    #     self._backward = _backward
-    #     return out
 
     def backward(self):
         """Comptues topological sort of children in the graph."""

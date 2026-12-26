@@ -74,7 +74,7 @@ class MLP(Module):
         """
         sizes = [nin] + nouts
         self.layers = [Layer(sizes[i], sizes[i+1]) for i in range(len(sizes)-1)]
-        self.layers[-1]._fn = "lin"
+        self.layers[-1].fn = "lin"
 
     def parameters(self):
         return [p for layer in self.layers for p in layer.parameters()]

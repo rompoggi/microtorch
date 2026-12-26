@@ -1,7 +1,7 @@
 import random
 from abc import abstractmethod
 
-from .engine import Float
+from .scalar import Float
 
 class Module:
     def zero_grad(self):

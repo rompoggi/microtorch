@@ -3,7 +3,7 @@
 from abc import abstractmethod
 import numpy as np
 
-from .engine import Float
+from .scalar import Float
 
 class Optimizer:
     def __init__(self, params, lr: float):

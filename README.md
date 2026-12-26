@@ -8,9 +8,7 @@ Inspiration from Andrej Karpathy's [Micrograd](https://github.com/karpathy/micro
 
 On the use  of AI: I want to restrain myself from using LLMs as much as possible to gain deep understanding of the concepts.
 
-<!-- ![microtorch logo](microtorch.png) -->
-<img src="microtorch.png" alt="microtroch logo" width="300"/>
-
+<img src="microtorch.png" alt="microtroch logo" width="300" position="center" />
 
 ## Usage
 
@@ -20,9 +18,8 @@ Install [uv](https://docs.astral.sh/uv/) and run an experiment of the paper:
 uv run main.py
 ```
 
-## 2. Structure
-`/engine`: `Float` object with operators and autodiff
-
-`/nn`: `Module`, `Neuron`, `Layer`, and `MLP` - building blocks for neural nets.
-
-`/optim`: Implementation of `Adam` and general `Optimizer` class.
+For now, you must have [gcc](https://gcc.gnu.org/) installed to compile `cpu.c`, done by running 
+```bash
+make run
+```
+Later, I will add wheels to avoid this.

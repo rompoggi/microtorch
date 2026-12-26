@@ -8,14 +8,15 @@ if __name__ == "__main__":
     out = Storage(5)
 
     for i in range(5):
-        a.buffer[i] = i
-        b.buffer[i] = i**2
+        a.buffer[i] = i**2
 
-    add(a, b, out, out.size)
+    b.fill_(-1)
 
-    print("a=", a)
-    print("b=", b)
-    print("out=", out)
+    add(a, b, out)
 
-    print("len(a)=", len(a))
-    print(a[0:2])
+    print(f"{a=}")
+    print(f"{b=}")
+    print(f"{out=}")
+
+    print(f"{len(a)=}", len(a))
+    print(f"{a[0:2]=}")

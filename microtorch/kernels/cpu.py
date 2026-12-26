@@ -3,17 +3,21 @@
 import ctypes
 from pathlib import Path
 
-from ..storage import Storage
-
 
 LIB = Path(__file__).parent / "_build" / "libmtcpu.so"
 lib = ctypes.CDLL(LIB)
 
 FloatPtr = ctypes.POINTER(ctypes.c_float)
-lib.add.argtypes = [FloatPtr, FloatPtr, FloatPtr, ctypes.c_size_t]
-lib.add.restype = None
+lib.mt_add.argtypes = [FloatPtr, FloatPtr, FloatPtr, ctypes.c_size_t]
+lib.mt_add.restype = None
+
+lib.mt_fill.argtypes = [FloatPtr, ctypes.c_float, ctypes.c_size_t]
+lib.mt_fill.restype = None
 
 
-def add(a: Storage, b: Storage, out: Storage, size: int):
-    assert a.size == b.size == out.size == size, "Both inputs and outputs must have the same size."
-    lib.add(a.buffer, b.buffer, out.buffer, out.size)
+def add(a, b, out):
+    assert a.size == b.size == out.size, "Both inputs and outputs must have the same size."
+    lib.mt_add(a.buffer, b.buffer, out.buffer, out.size)
+
+def fill(a, value: float):
+    lib.mt_fill(a.buffer, value, a.size)

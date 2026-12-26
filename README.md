@@ -12,14 +12,13 @@ On the use  of AI: I want to restrain myself from using LLMs as much as possible
 
 ## Usage
 
-Install [uv](https://docs.astral.sh/uv/) and run an experiment of the paper:
+With [gcc](https://gcc.gnu.org/) installed, compile the cpu kernel `cpu.c` by running:
+```bash
+make run
+```
+
+Install [uv](https://docs.astral.sh/uv/) and run:
 
 ```bash
 uv run main.py
 ```
-
-For now, you must have [gcc](https://gcc.gnu.org/) installed to compile `cpu.c`, done by running 
-```bash
-make run
-```
-Later, I will add wheels to avoid this.

@@ -32,6 +32,7 @@ class Colors(StrEnum):
     MAGENTA = "\x1b[35m"
     CYAN = "\x1b[36m"
     WHITE = "\x1b[37m"
+    ORANGE = "\x1b[38;5;208m"  # or "\x1b[38;2;255;165;0m" for truecolor
 
     # Bright foreground colors
     BRIGHT_BLACK = "\x1b[90m"
@@ -62,6 +63,13 @@ class Colors(StrEnum):
     BG_BRIGHT_MAGENTA = "\x1b[105m"
     BG_BRIGHT_CYAN = "\x1b[106m"
     BG_BRIGHT_WHITE = "\x1b[107m"
+
+    @classmethod
+    def help(cls) -> None:
+        samples = [ f"{member}Colors.{member.name}{cls.RESET}" for member in cls if member.name != "RESET"]
+        print(f"Usage: {cls.YELLOW}{cls.BOLD}Colors.<STYLE>{cls.RESET}")
+        print("Available styles:", ", ".join(samples))
+        print('Example: color("hi", Colors.RED, Colors.BOLD)')
 
     @classmethod
     def fg_256(cls, n: int) -> str:

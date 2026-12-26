@@ -61,7 +61,7 @@ class Layer(Module):
     def fn(self, value):
         self._fn = value
         for n in self.neurons:
-            n.fn = value
+            n._fn = value
 
 
 class MLP(Module):

@@ -1,0 +1,267 @@
+from __future__ import annotations # used so we can annote return type of class before end of definiton of the class
+from microtorch.storage import Storage
+from microtorch.kernels.cpu import add
+from microtorch.utils.errors import MicrotorchError
+from microtorch.utils.colors import Colors, color
+
+from typing import Tuple, List
+from itertools import product
+
+
+#########################################
+#           Main Tensor Class           #
+#########################################
+class Tensor:
+    def __init__(self, data: Storage, shape: Tuple[int,...], stride: Tuple[int,...], offset, device = "cpu"):
+        """No defaults as a new view / tensor should always specify the views"""
+        self.data: Storage = data      # data already in storage form
+
+        self.shape = shape
+        self.stride = stride  # 
+        self.offset = offset  # 
+
+        self.device = device
+
+    # Visualise
+    def __str__(self) -> str: # can be improved, currently shows the full memory but dooesn't distinguish fitered out data from offset and strides.
+        return color(f"Tensor(", Colors.BLUE) + color(f"{self.tolist()},", Colors.ORANGE) + color(f"shape={self.shape})", Colors.GREEN)
+
+    def __repr__(self) -> str:
+        return self.__str__()
+
+    # change / acccess data
+    def __getitem__(self, indices) -> Tensor:
+        if not isinstance(indices, tuple): # enforce we have tuples of indices
+            indices = (indices,)
+
+        if len(indices) > len(self.shape): # too many indices accessed
+            raise MicrotorchError(f"Too many indices for tensor of dimension {len(self.shape)}")
+
+        indices = indices + (slice(None,),) * (len(self.shape) - len(indices))
+
+        new_offset = self.offset
+        new_shape = []
+        new_stride = []
+
+        for dim, strid, idx in zip(self.shape, self.stride, indices):
+            if isinstance(idx, int) and not isinstance(idx, bool): # bool also count as int, so filter here
+                if idx < 0:
+                    idx += dim # loop back, then do the check
+                if not (0 <= idx < dim):
+                    raise MicrotorchError(f"Index out of range for dimension {dim}.")
+                # else, fallthrough
+                new_offset +=  idx * strid
+                # we don't increase the stride or the shape lists since we won't us that dim.
+
+            elif isinstance(idx, slice):
+                start, stop, step = idx.indices(dim)
+                l = len(range(start, stop, step)) # how many elements in that dimension
+
+                new_offset += start * strid
+                new_shape.append(l)
+                new_stride.append(strid * step) # the step will be how many elem in that axis we skip, which is multiplicative with the old offset.
+
+            else:
+                raise MicrotorchError("Invalid type for index access.", None)
+
+        return Tensor(self.data, tuple(new_shape), tuple(new_stride), new_offset, self.device)
+
+    def __setitem__(self, indices, value) -> None:
+        # since self[indices] returns a view, we can edit those values to edit our tensor
+        view = self[indices]
+        if isinstance(value, Tensor):
+            view.copy_(value)
+        else:
+            view.fill_(value)
+
+    def __len__(self) -> int:
+        """Size of the first dimension."""
+        if not self.shape:
+            raise MicrotorchError("A 0 dim tensor has no length.")
+        return self.shape[0]
+    
+    def __iter__(self): # iterate over rows
+        return (self[i] for i in range(len(self)))
+
+    #######################
+    #       Positons      #
+    #######################
+    def _positions(self): # helper that gives all indices of the view. A better name could be useful.
+        for idx in product(*(range(dim) for dim in self.shape)):
+            yield self.offset + sum(i * s for i, s in zip(idx, self.stride))
+
+    def tolist(self) -> List: # return the values of the view.
+        if not self.shape:
+            return self.data[self.offset]
+        return [row.tolist() for row in self]
+    
+
+    def item(self) -> float:
+        assert get_size_from_shape(self.shape) == 1, "Cannot get item from non scalar tensor"
+        return self.data[self.offset]
+    
+    #####################
+    #     copy data     #
+    #####################
+    def clone(self) -> Tensor:
+        """Copy the elements of the view into a new storage, rows first"""
+        out = zeros_like(self)
+        for i, idx in enumerate(self._positions()):
+            out.data[i] = self.data[idx]
+        return out
+
+    def is_contiguous(self) -> bool:
+        """True if the view is its whole storage, rows first, which is important for kernel access for later."""
+        return  self.offset == 0 \
+            and self.stride == get_stride_from_shape(self.shape) \
+            and self.data.size == get_size_from_shape(self.shape)
+
+    def contiguous(self) -> Tensor:
+        """Returns a contiguous copy of the view"""
+        return self if self.is_contiguous() else self.clone()
+
+    ###################################
+    #         Writing in Place        #
+    ###################################
+    def fill_(self, value: float) -> Tensor:
+        """Fill the tensor with the specified value in place"""
+        # self.data[list(self._positions())].fill_(value) # probaly faster, not sure hwo to make it elegant though.
+        for idx in self._positions():  # Let's KISS: Keep It Simple Stupid
+            self.data[idx] = value
+        return self
+
+    def copy_(self, other: Tensor) -> Tensor:
+        """Copy the values of other into self, expanding other if needed."""
+        pass
+    
+
+    ###################################
+    #      Change views / shapes      #
+    ###################################
+    def view_(self, shape, stride) -> Tensor:
+        return Tensor(self.data, shape, stride, self.offset, self.device)
+    
+    def transpose(self) -> Tensor:  # returns a new view with reversed dims
+        new_shape = reversed(self.shape)
+        new_stride = reversed(self.stride)
+        return self.view_(new_shape, new_stride)
+
+    def permute(self, dims) -> Tensor:
+        """Exchange the dimensions """
+        assert sorted(dims) == list(range(len(self.shape))), "Dims  must indeed be a permutation of the dimensions"
+        new_shape = (self.shape[d] for d in dims)
+        new_stride = (self.stride[d] for d in dims)
+        return self.view_(new_shape, new_stride)
+
+    def unsqueeze(self, dim) -> Tensor:
+        """Add a dimension of size 1 as the index dim.
+        Example: (2, 3, 4), 2 -> (2, 3, 1, 4)
+        """
+        # unsqueezing means we just dont have a stride for that new dim
+        new_shape = self.shape[:dim-1] + (1,) + self.shape[dim:]
+        new_stride = self.stride[:dim-1] + (0,) + self.stride[dim:]
+        return self.view_(new_shape, new_stride)
+
+    def squeeze(self, dim=None) -> Tensor:
+        """Drop dimensions of size 1, all of them or only dim.
+        Example: (1, 2, 1) -> (2,)
+        """
+        pass
+
+    def expand(self, shape) -> Tensor:
+        """Expand tensor to new shape by repeatign dimensions of size 1, without doing copies but working with strides"""
+        # TODO: implement later
+        pass
+
+    def reshape(self, shape) -> Tensor:
+        """Same elements for the Tensor just reshaped according to the new shape."""
+        # TODO: implement later
+        pass
+
+
+    ###################################
+    #      Operations on Tensors      #
+    ###################################
+    def __add__(self, other):
+        """Returns a new tensor whose entries are the sum of both tensors"""
+        assert (self.shape == other.shape), "Both tensors must have same shape to be added"
+        assert (self.device == other.device), "Both tensors must be on the same device to be added"
+
+        out = zeros_like(self)
+        add(self.data, other.data, out.data)
+        return out
+
+
+def tensor(data, device = "cpu") -> Tensor:
+    shape = get_shape(data)
+    stride = get_stride_from_shape(shape)
+    offset: int = 0
+
+    flattened_data = flatten(data)
+    data = Storage(get_size_from_shape(shape), device=device)
+    data.buffer[:] = flattened_data[:] # might not be necessary
+
+    return Tensor(data, shape, stride, offset, device)
+
+###########################################################
+# Helpers to compute shape, size, stride and flatten arrays
+###########################################################
+
+def get_shape(data): # compute the shape of data
+    if not isinstance(data, (list, tuple)):
+        return ()
+    if not data:
+        return (0,)
+    
+    shapes = {get_shape(x) for x in data} # check recursively if the shape is respected for all subarrays, i.e. the tree is balanced.
+    if len(shapes) > 1:
+        raise MicrotorchError("Uneven lists: all sublists must have the same shape.")
+    return (len(data),) + shapes.pop()
+
+
+def get_size_from_shape(shape):
+    out = 1
+    for s in shape:
+        out *= s
+    return out
+
+def get_stride_from_shape(shape):
+    """
+    Size: (D, H, W)
+    Stride: (H * W, W, 1)
+    """
+    if len(shape) == 0:
+        return ()
+    out = [1]
+    for s in tuple(reversed(shape[1:])): # wrap in tuple of generator is fully expanded.
+        out.append(out[-1] * s)
+    return tuple(reversed(out))
+
+def flatten(data):
+    if isinstance(data, (list, tuple)):
+        out = []
+        for s in data:
+            out += flatten(s)
+        return out
+    else: # not a tuple or list, so data is a float, base case
+        return [data]
+
+
+#####################
+# Common constructors
+#####################
+
+def zeros(shape=(1,), device="cpu"):
+    data = Storage(get_size_from_shape(shape), device)
+    return Tensor(data, shape, get_stride_from_shape(shape), 0, device)
+
+def ones(shape, device="cpu"):
+    data = Storage(get_size_from_shape(shape), device)
+    data.fill_(1.0)
+    return Tensor(data, shape, get_stride_from_shape(shape), 0, device)
+
+def zeros_like(t):
+    return zeros(t.shape, device=t.device)
+
+def ones_like(t):
+    return ones(t.shape, device=t.device)

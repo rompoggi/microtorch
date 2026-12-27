@@ -132,14 +132,18 @@ class Tensor:
 
     def copy_(self, other: Tensor) -> Tensor:
         """Copy the values of other into self, expanding other if needed."""
-        pass
+        # TODO: implement later
+        raise NotImplementedError
     
 
     ###################################
     #      Change views / shapes      #
     ###################################
-    def view_(self, shape, stride) -> Tensor:
-        return Tensor(self.data, shape, stride, self.offset, self.device)
+    def view_(self, shape, stride) -> Tensor: # made it torch like, as in _ at the end means in place view.
+        self.shape = tuple(shape)
+        self.stride = tuple(stride)
+        return self
+        return Tensor(self.data, tuple(shape), tuple(stride), self.offset, self.device)
     
     def transpose(self) -> Tensor:  # returns a new view with reversed dims
         new_shape = reversed(self.shape)
@@ -158,25 +162,26 @@ class Tensor:
         Example: (2, 3, 4), 2 -> (2, 3, 1, 4)
         """
         # unsqueezing means we just dont have a stride for that new dim
-        new_shape = self.shape[:dim-1] + (1,) + self.shape[dim:]
-        new_stride = self.stride[:dim-1] + (0,) + self.stride[dim:]
+        new_shape = self.shape[:dim] + (1,) + self.shape[dim:]
+        new_stride = self.stride[:dim] + (0,) + self.stride[dim:]
         return self.view_(new_shape, new_stride)
 
     def squeeze(self, dim=None) -> Tensor:
         """Drop dimensions of size 1, all of them or only dim.
         Example: (1, 2, 1) -> (2,)
         """
-        pass
+        # TODO: implement later
+        raise NotImplementedError
 
     def expand(self, shape) -> Tensor:
         """Expand tensor to new shape by repeatign dimensions of size 1, without doing copies but working with strides"""
         # TODO: implement later
-        pass
+        raise NotImplementedError
 
     def reshape(self, shape) -> Tensor:
         """Same elements for the Tensor just reshaped according to the new shape."""
         # TODO: implement later
-        pass
+        raise NotImplementedError
 
 
     ###################################
@@ -186,6 +191,9 @@ class Tensor:
         """Returns a new tensor whose entries are the sum of both tensors"""
         assert (self.shape == other.shape), "Both tensors must have same shape to be added"
         assert (self.device == other.device), "Both tensors must be on the same device to be added"
+
+        arg1 = self.contiguous()  # needed as otherwise we wouldnt apply it to the view
+        arg2 = other.contiguous()
 
         out = zeros_like(self)
         add(self.data, other.data, out.data)

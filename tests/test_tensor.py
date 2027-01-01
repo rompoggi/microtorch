@@ -1,0 +1,90 @@
+import numpy as np
+import pytest
+
+from microtorch.tensor import tensor
+from microtorch.utils.errors import MicrotorchError
+
+
+def make(*shape):
+    """Same values (0, 1, 2, ...) as a numpy array and as a Tensor."""
+    a = np.arange(np.prod(shape), dtype="float32").reshape(shape)
+    return a, tensor(a.tolist())
+
+def check(t, a):
+    assert t.shape == a.shape
+    assert t.tolist() == a.tolist()
+
+
+# Each line: the operation on a (2, 3) Tensor, then the same one in numpy
+@pytest.mark.parametrize("op, np_op", [
+    (lambda t: t[1],                     lambda a: a[1]),
+    (lambda t: t[-1, 1:],                lambda a: a[-1, 1:]),
+    (lambda t: t[:, ::-1],               lambda a: a[:, ::-1]),
+    (lambda t: t.transpose(),            lambda a: a.T),
+    (lambda t: t.transpose()[1:],        lambda a: a.T[1:]),
+    (lambda t: t.permute((1, 0)),        lambda a: a.transpose(1, 0)),
+    (lambda t: t.unsqueeze(1),           lambda a: a[:, None, :]),
+    (lambda t: t.unsqueeze(-1),          lambda a: a[:, :, None]),
+    (lambda t: t[:1].squeeze(),          lambda a: a[:1].squeeze()),
+    (lambda t: t[:1].expand((4, 3)),     lambda a: np.broadcast_to(a[:1], (4, 3))),
+    (lambda t: t.reshape((3, -1)),       lambda a: a.reshape(3, -1)),
+    (lambda t: t.transpose().reshape((6,)), lambda a: a.T.reshape(6)),
+    (lambda t: t[:, 1:].clone(),         lambda a: a[:, 1:].copy()),
+])
+def test_views(op, np_op):
+    a, t = make(2, 3)
+    check(op(t), np_op(a))
+    check(t, a) # the original must not change
+
+
+@pytest.mark.parametrize("shape1, shape2", [
+    ((2, 3), (2, 3)),
+    ((2, 3), (3,)),
+    ((2, 1), (2, 3)),
+    ((4, 1), (3,)), # both are expanded
+    ((2, 3), ()),
+])
+def test_add(shape1, shape2):
+    a, t = make(*shape1)
+    b, u = make(*shape2)
+    check(t + u, a + b)
+
+def test_add_views():
+    a, t = make(3, 3)
+    check(t + t.transpose(), a + a.T)
+    check(t[0] + t[:, 1], a[0] + a[:, 1])
+
+
+def test_setitem():
+    a, t = make(2, 3)
+    a[1, 2] = 9;      t[1, 2] = 9
+    a[0] = [7, 8, 9]; t[0] = tensor([7, 8, 9])
+    a[:, 1] = 5;      t[:, 1] = 5
+    check(t, a)
+
+def test_setitem_overlap():
+    t = tensor([1, 2, 3])
+    t[:] = t[::-1]
+    assert t.tolist() == [3, 2, 1]
+
+
+def test_view_shares_memory_but_clone_does_not():
+    _, t = make(2, 3)
+    t.transpose()[0, 1] = 99
+    assert t[1, 0].item() == 99
+    t.clone()[0, 0] = -1
+    assert t[0, 0].item() == 0
+
+
+@pytest.mark.parametrize("bad", [
+    lambda t: t[2],                      # index out of range
+    lambda t: t[0, 0, 0],                # too many indices
+    lambda t: t + tensor([1, 2]),        # (2, 3) and (2,)
+    lambda t: t.expand((4, 3)),
+    lambda t: t.reshape((4, 2)),
+    lambda t: tensor([[1, 2], [3]]),     # uneven lists
+])
+def test_errors(bad):
+    _, t = make(2, 3)
+    with pytest.raises((MicrotorchError, AssertionError)):
+        bad(t)

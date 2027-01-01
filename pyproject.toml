@@ -23,3 +23,8 @@ classifiers = [
 
 [project.urls]
 Repository = "https://github.com/rompoggi/microtorch.git"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]

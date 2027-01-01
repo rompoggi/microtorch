@@ -1,4 +1,5 @@
-from __future__ import annotations # used so we can annote return type of class before end of definiton of the class
+from __future__ import annotations
+from multiprocessing.context import assert_spawning # used so we can annote return type of class before end of definiton of the class
 from microtorch.storage import Storage
 from microtorch.kernels.cpu import add
 from microtorch.utils.errors import MicrotorchError
@@ -170,18 +171,41 @@ class Tensor:
         """Drop dimensions of size 1, all of them or only dim.
         Example: (1, 2, 1) -> (2,)
         """
-        # TODO: implement later
-        raise NotImplementedError
+        if dim is not None:
+            dim = range(len(self.shape))[dim]
+        dims_to_keep = [i for i, d in enumerate(self.shape) if d != 1 or dim not in (None, i)]
+
+        new_shape = [self.shape[d] for d in dims_to_keep]
+        new_stride = [self.stride[d] for d in dims_to_keep]
+        return self.view_(new_shape, new_stride)
 
     def expand(self, shape) -> Tensor:
         """Expand tensor to new shape by repeatign dimensions of size 1, without doing copies but working with strides"""
-        # TODO: implement later
-        raise NotImplementedError
+        m = len(shape) - len(self.shape)
+        assert m > 0, f"Cannot expand tensor to lower dimension: {len(shape)} vs {len(self.shape)}"
+
+        curr_shape = (1, ) * m + self.shape # add left padding with empty dims
+        curr_stride = (0,) * m + self.stride # add left padding with 0 stride
+
+        new_stride = []
+        for curr_s, curr_strid, s in zip(curr_shape, curr_stride, shape):
+            if curr_s == s:
+                new_stride.append(curr_strid) # keep same stride as before
+            elif curr_s == 1: # if dim is 1, no stride
+                new_stride.append(0)
+        return self.view_(shape, new_stride)
+
 
     def reshape(self, shape) -> Tensor:
         """Same elements for the Tensor just reshaped according to the new shape."""
-        # TODO: implement later
-        raise NotImplementedError
+        size = get_size_from_shape(self.shape)
+        # might have a -1 in new shape to fill up the rest
+        if -1 in shape: # must find how to pad
+            other_size = get_size_from_shape([d for d in shape if d!=-1])
+            if other_size != 0: # that is we did get the right shape
+                shape = tuple(d if d!=-1 else size // other_size for d in self.shape) # replace -1 entry with the target shape
+        
+        return Tensor(self.contiguous().data, tuple(shape), get_stride_from_shape(shape), 0, self.device)
 
 
     ###################################

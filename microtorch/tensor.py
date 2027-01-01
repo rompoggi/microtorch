@@ -154,8 +154,8 @@ class Tensor:
     ###################################
     #      Change views / shapes      #
     ###################################
-    def view(self, shape, stride) -> Tensor: # made it torch like, as in _ at the end means in place view.
-        new_shape = tuple(shape) # perhaps we should add shape and stride validaton, but keep it simple here
+    def view(self, shape, stride) -> Tensor:
+        new_shape = tuple(shape) # perhaps I should add shape and stride validaton, but keep it simple here
         new_stride = tuple(stride)
         return Tensor(self.data, new_shape, new_stride, self.offset, self.device)
     
@@ -222,7 +222,7 @@ class Tensor:
                 shape = tuple(d if d!=-1 else size // other_size for d in shape) # replace -1 entry with the target shape
         # must check shapes are compatible
         assert size == get_size_from_shape(shape), "New shape must have same size as current shape."
-        assert all( s > 0 for s in shape), "All target dimensions must be positive."
+        assert all(s >= 0 for s in shape), "All target dimensions must be non negative."
         
         return Tensor(self.contiguous().data, tuple(shape), get_stride_from_shape(shape), 0, self.device)
 
@@ -329,7 +329,7 @@ def zeros(shape=(1,), device="cpu"):
 def ones(shape, device="cpu"):
     data = Storage(get_size_from_shape(shape), device)
     data.fill_(1.0)
-    return Tensor(data, shape, get_stride_from_shape(shape), 0, device)
+    return Tensor(data, tuple(shape), get_stride_from_shape(shape), 0, device)
 
 def zeros_like(t):
     return zeros(t.shape, device=t.device)

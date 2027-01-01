@@ -1,13 +1,23 @@
 from __future__ import annotations
-from multiprocessing.context import assert_spawning # used so we can annote return type of class before end of definiton of the class
+
+from typing import Tuple, List
+from itertools import product # to compute all indices of a view.
+
+
 from microtorch.storage import Storage
 from microtorch.kernels.cpu import add
 from microtorch.utils.errors import MicrotorchError
 from microtorch.utils.colors import Colors, color
 
-from typing import Tuple, List
-from itertools import product
 
+# Method naming convention
+# 'method_' modifies the tensor in place (e.g. fill_, copy_)
+# 'method'  returns a new tensor and doesn't modify the current one. 
+#   It is either:
+#    - a view, which shares the same storage, so writing to it also changes the original
+#      (e.g. transpose, permute, expand, squeeze, unsqueeze, t[...], etc..)
+#    - a copy, with its own storage (e.g. clone, +, etc..)
+# contiguous and reshape only copy when they have to.
 
 #########################################
 #           Main Tensor Class           #
@@ -133,56 +143,60 @@ class Tensor:
 
     def copy_(self, other: Tensor) -> Tensor:
         """Copy the values of other into self, expanding other if needed."""
-        # TODO: implement later
-        raise NotImplementedError
-    
+        if self.shape != other.shape:
+            other = other.expand(self.shape)
+        new_vals = [other.data[jdx] for jdx in other._positions()]
+        for idx, val in zip(self._positions(), new_vals):
+            self.data[idx] = val
+        return self
+
 
     ###################################
     #      Change views / shapes      #
     ###################################
-    def view_(self, shape, stride) -> Tensor: # made it torch like, as in _ at the end means in place view.
-        self.shape = tuple(shape)
-        self.stride = tuple(stride)
-        return self
-        return Tensor(self.data, tuple(shape), tuple(stride), self.offset, self.device)
+    def view(self, shape, stride) -> Tensor: # made it torch like, as in _ at the end means in place view.
+        new_shape = tuple(shape) # perhaps we should add shape and stride validaton, but keep it simple here
+        new_stride = tuple(stride)
+        return Tensor(self.data, new_shape, new_stride, self.offset, self.device)
     
     def transpose(self) -> Tensor:  # returns a new view with reversed dims
         new_shape = reversed(self.shape)
         new_stride = reversed(self.stride)
-        return self.view_(new_shape, new_stride)
+        return self.view(new_shape, new_stride)
 
     def permute(self, dims) -> Tensor:
         """Exchange the dimensions """
         assert sorted(dims) == list(range(len(self.shape))), "Dims  must indeed be a permutation of the dimensions"
         new_shape = (self.shape[d] for d in dims)
         new_stride = (self.stride[d] for d in dims)
-        return self.view_(new_shape, new_stride)
+        return self.view(new_shape, new_stride)
 
     def unsqueeze(self, dim) -> Tensor:
         """Add a dimension of size 1 as the index dim.
         Example: (2, 3, 4), 2 -> (2, 3, 1, 4)
         """
+        dim = range(len(self.shape) + 1)[dim] # make sure -1 is the last dim of the new tensor.
         # unsqueezing means we just dont have a stride for that new dim
         new_shape = self.shape[:dim] + (1,) + self.shape[dim:]
         new_stride = self.stride[:dim] + (0,) + self.stride[dim:]
-        return self.view_(new_shape, new_stride)
+        return self.view(new_shape, new_stride)
 
     def squeeze(self, dim=None) -> Tensor:
         """Drop dimensions of size 1, all of them or only dim.
         Example: (1, 2, 1) -> (2,)
         """
         if dim is not None:
-            dim = range(len(self.shape))[dim]
+            dim = range(len(self.shape))[dim] # ensures dim is the one for the new tensor.
         dims_to_keep = [i for i, d in enumerate(self.shape) if d != 1 or dim not in (None, i)]
 
         new_shape = [self.shape[d] for d in dims_to_keep]
         new_stride = [self.stride[d] for d in dims_to_keep]
-        return self.view_(new_shape, new_stride)
+        return self.view(new_shape, new_stride)
 
     def expand(self, shape) -> Tensor:
         """Expand tensor to new shape by repeatign dimensions of size 1, without doing copies but working with strides"""
         m = len(shape) - len(self.shape)
-        assert m > 0, f"Cannot expand tensor to lower dimension: {len(shape)} vs {len(self.shape)}"
+        assert m >= 0, f"Cannot expand tensor to lower dimension: {len(shape)} vs {len(self.shape)}"
 
         curr_shape = (1, ) * m + self.shape # add left padding with empty dims
         curr_stride = (0,) * m + self.stride # add left padding with 0 stride
@@ -193,7 +207,9 @@ class Tensor:
                 new_stride.append(curr_strid) # keep same stride as before
             elif curr_s == 1: # if dim is 1, no stride
                 new_stride.append(0)
-        return self.view_(shape, new_stride)
+            else:
+                raise MicrotorchError(f"Cannot expand tensor of shape {self.shape} to shape {shape}")
+        return self.view(shape, new_stride)
 
 
     def reshape(self, shape) -> Tensor:
@@ -203,7 +219,10 @@ class Tensor:
         if -1 in shape: # must find how to pad
             other_size = get_size_from_shape([d for d in shape if d!=-1])
             if other_size != 0: # that is we did get the right shape
-                shape = tuple(d if d!=-1 else size // other_size for d in self.shape) # replace -1 entry with the target shape
+                shape = tuple(d if d!=-1 else size // other_size for d in shape) # replace -1 entry with the target shape
+        # must check shapes are compatible
+        assert size == get_size_from_shape(shape), "New shape must have same size as current shape."
+        assert all( s > 0 for s in shape), "All target dimensions must be positive."
         
         return Tensor(self.contiguous().data, tuple(shape), get_stride_from_shape(shape), 0, self.device)
 
@@ -211,16 +230,16 @@ class Tensor:
     ###################################
     #      Operations on Tensors      #
     ###################################
-    def __add__(self, other):
+    def __add__(self, other: Tensor):
         """Returns a new tensor whose entries are the sum of both tensors"""
-        assert (self.shape == other.shape), "Both tensors must have same shape to be added"
         assert (self.device == other.device), "Both tensors must be on the same device to be added"
+        
+        shape = broadcast_shape(self.shape, other.shape)
+        arg1 = self.expand(shape).contiguous()
+        arg2 = other.expand(shape).contiguous()
 
-        arg1 = self.contiguous()  # needed as otherwise we wouldnt apply it to the view
-        arg2 = other.contiguous()
-
-        out = zeros_like(self)
-        add(self.data, other.data, out.data)
+        out = zeros(shape, device=self.device)
+        add(arg1.data, arg2.data, out.data)
         return out
 
 
@@ -278,6 +297,26 @@ def flatten(data):
     else: # not a tuple or list, so data is a float, base case
         return [data]
 
+def broadcast_shape(shape1, shape2):
+    """
+    Common shape of two tensors, comparing sizes from the right.
+    Align everything to the right, then pad left with 1 for the shorter tensor, then dimension 1 inflated to the dimension of the other tensor.
+    Example: (4, 1), (3,) -> (4, 3)
+    """
+    n = max(len(shape1), len(shape2))
+    padded1 = (1,) * (n - len(shape1)) + shape1 # fill the shorter one with 1s on the left
+    padded2 = (1,) * (n - len(shape2)) + shape2
+
+    out = []
+    for d1, d2 in zip(padded1, padded2):
+        if d1 == d2 or d2 == 1:
+            out.append(d1)
+        elif d1 == 1: # d2 != 1
+            out.append(d2)
+        else:
+            raise MicrotorchError(f"Cannot broadcast shapes {shape1} and {shape2}")
+    return tuple(out)
+
 
 #####################
 # Common constructors
@@ -285,7 +324,7 @@ def flatten(data):
 
 def zeros(shape=(1,), device="cpu"):
     data = Storage(get_size_from_shape(shape), device)
-    return Tensor(data, shape, get_stride_from_shape(shape), 0, device)
+    return Tensor(data, tuple(shape), get_stride_from_shape(shape), 0, device)
 
 def ones(shape, device="cpu"):
     data = Storage(get_size_from_shape(shape), device)

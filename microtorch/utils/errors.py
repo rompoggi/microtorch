@@ -3,7 +3,7 @@
 from .colors import color, Colors
 
 class MicrotorchError(Exception):
-    def __init__(self, message, errors):
+    def __init__(self, message, errors=None):
         super().__init__(message)
         self.message = message
         

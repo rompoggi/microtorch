@@ -105,7 +105,7 @@ def test_kernels_reject_wrong_sizes(call):
         call(Storage)
 
 
-def test_forward_pass():
+def test_forward_pass(): # imitate forward pass in a neural net.
     x, tx = make(4, 3)
     w, tw = make(3, 2)
     b, tb = make(2)

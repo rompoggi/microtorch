@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from microtorch._tensor import tensor
+from microtorch._tensor import tensor, zeros, zeros_like, ones, ones_like, arange
 from microtorch.utils.errors import MicrotorchError
 
 
@@ -69,3 +69,24 @@ def test_errors(bad):
     _, t = make(2, 3)
     with pytest.raises((MicrotorchError, AssertionError)):
         bad(t)
+
+
+@pytest.mark.parametrize("t, a", [
+    (zeros((2, 3)), np.zeros((2, 3))),
+    (ones((2, 3)),  np.ones((2, 3))),
+    (ones([2, 3]),  np.ones((2, 3))), # a list as the shape
+    (arange(6),     np.arange(6)),
+    (arange(0),          np.arange(0)),
+    (arange(2, 5),       np.arange(2, 5)),
+    (arange(0, 1, 0.25), np.arange(0, 1, 0.25)),
+    (arange(5, 0, -2),   np.arange(5, 0, -2)),
+])
+def test_constructors(t, a):
+    check(t, a)
+
+def test_like_constructors():
+    a, t = make(2, 3)
+    check(zeros_like(t.transpose()), np.zeros((3, 2)))
+    check(ones_like(t.transpose()), np.ones((3, 2)))
+    zeros_like(t).fill_(5)
+    check(t, a) # has its own memory, so t must not change

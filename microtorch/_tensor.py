@@ -1,4 +1,5 @@
 from __future__ import annotations
+from math import ceil
 
 from typing import Tuple, List
 from itertools import product # to compute all indices of a view.
@@ -430,8 +431,13 @@ def zeros_like(t):
 def ones_like(t):
     return ones(t.shape, device=t.device)
 
-def arange(n: int = 1, device="cpu"):
-    assert n > 0, f"Must have non empty range {n}"
-    t = zeros((n,))
-    t.data[:] = range(n)[:]
+def arange(start, end=None, step=1, device="cpu"):
+    """Values from start to end (not included): arange(3) -> [0, 1, 2], arange(2, 5) -> [2, 3, 4]"""
+    if end is None: # only one value given, which is the end
+        start, end = 0, start
+    n = ceil((end - start) / step)
+    assert n >= 0, f"Cannot go from {start} to {end} with step {step}"
+
+    t = zeros((n,), device)
+    t.data[:] = [start + i * step for i in range(n)]
     return t

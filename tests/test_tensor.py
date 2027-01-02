@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from microtorch.tensor import tensor
+from microtorch._tensor import tensor
 from microtorch.utils.errors import MicrotorchError
 
 

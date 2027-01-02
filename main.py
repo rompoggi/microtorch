@@ -2,7 +2,7 @@
 from microtorch.storage import Storage
 from microtorch.kernels.cpu import add
 
-from microtorch.tensor import tensor, Tensor
+from microtorch._tensor import tensor, Tensor
 
 if __name__ == "__main__":
     # a = Storage(5)

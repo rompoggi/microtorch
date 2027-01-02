@@ -5,6 +5,10 @@ from pathlib import Path
 
 
 LIB = Path(__file__).parent / "_build" / "libmtcpu.so"
+
+if not LIB.exists(): # check make was run before.
+    raise ImportError(f"C library not found at {LIB}. Run `make` at the root of the repo first.")
+
 lib = ctypes.CDLL(LIB)
 
 FloatPtr = ctypes.POINTER(ctypes.c_float)

@@ -234,36 +234,32 @@ class Tensor:
     ###################################
     #      Operations on Tensors      #
     ###################################
-    def __add__(self, other: Tensor):
-        """Returns a new tensor whose entries are the sum of both tensors"""
+    
+    def _binary(self, other, kernel):
         if isinstance(other, (int, float)): # turn values into tensors so we can do t + 3
             other = zeros_like(self).fill_(other)
-        assert (self.device == other.device), "Both tensors must be on the same device to be added" # check device after conversion
+        assert (self.device == other.device), "Both tensors must be on the same device for this operation" # check device after conversion
 
         shape = broadcast_shape(self.shape, other.shape)
         arg1 = self.expand(shape).contiguous()
         arg2 = other.expand(shape).contiguous()
 
         out = zeros(shape, device=self.device)
-        cpu.add(arg1.data, arg2.data, out.data)
+        kernel(arg1.data, arg2.data, out.data)
         return out
+        
+    def __add__(self, other: Tensor):
+        return self._binary(other, cpu.add)
     
-
     def __mul__(self, other):
-        """Returns a new tensor whose entries are the elementwise multiplication of both tensors"""
-        if isinstance(other, (int, float)): # makes input a tensor so we we can do 2 * t
-            other = zeros_like(self).fill_(other)
-        assert (self.device == other.device), "Both tensors must be on the same device to be added" # check device after conversion
-
-        shape = broadcast_shape(self.shape, other.shape)
-        arg1 = self.expand(shape).contiguous()
-        arg2 = other.expand(shape).contiguous()
-
-        out = zeros(shape, device=self.device)
-        cpu.mul(arg1.data, arg2.data, out.data)
-        return out
+        return self._binary(other, cpu.mul)
     
-    def __radd__(self, other): # self + other
+    def __truediv__(self, other):
+        return self._binary(other, cpu.div)
+    
+    ## basic dundermethods
+    
+    def __radd__(self, other): # other + self
         return self + other
     
     def __rmul__(self, other): # other * self
@@ -278,12 +274,31 @@ class Tensor:
     def __rsub__(self, other): # other - self
         return other + (-self)
     
+    def __iadd__(self, other): # self += other
+        return self.copy_(self + other)
+
+    def __isub__(self, other): # self -= other
+        return self.copy_(self - other)
+
+    def __imul__(self, other): # self *= other
+        return self.copy_(self * other)
+    
+    # careful herem must first convert other to tensor and cant just call binary through truediv.
+    def __rtruediv__(self, other):
+        if isinstance(other, (int, float)): # turn values into tensors so we can do t + 3
+            other = zeros_like(self).fill_(other)
+        return other / self
+    
+    def __itruediv__(self, other):
+        return self.copy_(self / other)
+
+    
     def sum(self, dim=None, keepdim: bool = False):
         """
-        # from https://docs.pytorch.org/docs/2.16/generated/torch.sum.html#torch.sum
-        - Returns the sum of each row of the input tensor in the given dimension dim. If dim is a list of dimensions, reduce over all of them.
-        - If keepdim is True, the output tensor is of the same size as input except in the dimension(s) dim where it is of size 1. 
-          Otherwise, dim is squeezed (see torch.squeeze()), resulting in the output tensor having 1 (or len(dim)) fewer dimension(s).
+        From https://docs.pytorch.org/docs/2.16/generated/torch.sum.html#torch.sum
+        Sum over one dimension, or over all of them if dim is None. 
+        With keepdim=True, the summed dimension stays, with size 1."
+        TODO: Implement it for lists of dims
         """
         if dim is None: # sum over all the tensor
             inp = self.reshape((-1,))
@@ -304,6 +319,7 @@ class Tensor:
         return out
 
     def mean(self, dim=None, keepdim: bool = False):
+        # TODO: Implement it for lists of dims, which is done when sum is done.
         out = self.sum(dim, keepdim)
         N = get_size_from_shape(self.shape) if dim is None else self.shape[dim]
         return out * (1/N)
@@ -338,6 +354,8 @@ class Tensor:
 
 
 def tensor(data, device = "cpu") -> Tensor:
+    if hasattr(data, "tolist"): # numpy arrays, PyTorch, our Tensor class. lists and tuple fall through and work.
+        data = data.tolist()
     shape = get_shape(data)
     stride = get_stride_from_shape(shape)
     offset: int = 0

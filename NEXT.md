@@ -1,11 +1,11 @@
 # Next steps I want to work on. (26th December 2026)
 
-1) Memory management, with additions done in C for example.
+1) [Done] Memory management, with additions done in C for example.
 - [https://docs.pytorch.org/docs/2.15/storage.html](https://docs.pytorch.org/docs/2.15/storage.html)
 - [https://docs.python.org/3/library/ctypes.html](https://docs.python.org/3/library/ctypes.html)
 - [https://numpy.org/devdocs/dev/internals.html](https://numpy.org/devdocs/dev/internals.html)
 
-2) Tensor representation (for that, not in pure numpy but working on memory modules.)
+2) [Done] Tensor representation (for that, not in pure numpy but working on memory modules.)
 - [https://blog.ezyang.com/2019/05/pytorch-internals/](https://blog.ezyang.com/2019/05/pytorch-internals/)
 - There are many opeartions on Tensors, will defininetely not implement all of them. [https://docs.pytorch.org/docs/2.15/tensors.html](https://docs.pytorch.org/docs/2.15/tensors.html)
 
@@ -22,7 +22,7 @@
 
 7) Wheels, so that we don't need a C compiler to run the code.
 
-8) Add unittests maybe, if I'm not too lazy.
+8) [50% Lazy] Add unittests maybe, if I'm not too lazy.
 
 The structure aimed for would be something along the lines of:
 

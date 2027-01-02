@@ -1,7 +1,9 @@
+import operator
+
 import numpy as np
 import pytest
 
-from microtorch import tensor
+from microtorch import tensor, zeros
 from microtorch.kernels import cpu
 from microtorch.storage import Storage
 
@@ -39,11 +41,12 @@ def test_add_views():
     ((2, 3), (3,)),
     ((4, 1), (3,)),
 ])
-def test_mul_and_sub(shape1, shape2):
+def test_mul_sub_div(shape1, shape2):
     a, t = make(*shape1)
     b, u = make(*shape2)
     check(t * u, a * b)
     check(t - u, a - b)
+    check(t / u, a / b)
 
 @pytest.mark.parametrize("op", [
     lambda x: x + 2,
@@ -53,11 +56,24 @@ def test_mul_and_sub(shape1, shape2):
     lambda x: x - 1,
     lambda x: 1 - x,
     lambda x: -x,
+    lambda x: x / 2,
+    lambda x: 2 / x,
 ])
 def test_numbers(op):
     a, t = make(2, 3)
     check(op(t), op(a))
     check(t, a) # the original must not change
+
+@pytest.mark.parametrize("op", [operator.iadd, operator.isub, operator.imul, operator.itruediv]) # += -= *= /=
+def test_in_place(op):
+    a, t = make(2, 3)
+    op(a[0], 2)
+    op(t[0], 2)
+    check(t, a) # changing the row must change the whole tensor
+
+    op(a, a[1].copy())
+    op(t, t[1]) # with a tensor, and broadcasting
+    check(t, a)
 
 
 @pytest.mark.parametrize("keepdim", [True, False])
@@ -71,6 +87,9 @@ def test_sum_of_views():
     a, t = make(2, 3)
     check(t.transpose().sum(0, False), a.T.sum(0))
     check(t[0].sum(None, False), a[0].sum())
+
+def test_sum_of_empty():
+    check(zeros((0, 3)).sum(0), np.zeros((0, 3)).sum(0)) # three zeros
 
 
 @pytest.mark.parametrize("shape1, shape2", [
@@ -97,6 +116,7 @@ def test_matmul_wrong_shapes(shape1, shape2):
 # The kernels must check sizes, since C doesn't
 @pytest.mark.parametrize("call", [
     lambda s: cpu.mul(s(2), s(3), s(3)),
+    lambda s: cpu.div(s(2), s(3), s(3)),
     lambda s: cpu.sum(s(6), s(3), 3),                # 2 results, not 3
     lambda s: cpu.matmul(s(6), s(6), s(6), 2, 3, 3), # b should have 9 values
 ])

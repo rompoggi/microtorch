@@ -38,13 +38,23 @@ def mul(a, b, out):
     lib.mt_mul(a.buffer, b.buffer, out.buffer, out.size)
 
 
+## Elementwise division
+lib.mt_div.argtypes = [FloatPtr, FloatPtr, FloatPtr, ctypes.c_size_t]
+lib.mt_div.restype = None
+
+def div(a, b, out):
+    assert a.size == b.size == out.size, "Both inputs and outputs must have the same size."
+    lib.mt_div(a.buffer, b.buffer, out.buffer, out.size)
+
+
 ## Sum of tensor entries
 lib.mt_sum.argtypes = [FloatPtr, FloatPtr, ctypes.c_size_t, ctypes.c_size_t]
 lib.mt_sum.restype = None
 
-def sum(a, out, last_dim): # last_dim: for the last dimension
-    assert a.size == last_dim * out.size and a.size % last_dim == 0 and last_dim > 0 
-    return lib.mt_sum(a.buffer, out.buffer, a.size // last_dim, last_dim)
+def sum(a, out, last_dim): # last_dim: number of values added for each result
+    assert a.size == out.size * last_dim, f"Cannot sum {a.size} values into {out.size} results of {last_dim} values."
+    lib.mt_sum(a.buffer, out.buffer, out.size, last_dim)
+
 
 ## 2D Matrix Multiplication
 lib.mt_matmul.argtypes = [FloatPtr, FloatPtr, FloatPtr, ctypes.c_size_t, ctypes.c_size_t, ctypes.c_size_t]

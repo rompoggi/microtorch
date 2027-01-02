@@ -19,6 +19,12 @@ void mt_mul(const float *a, const float *b, float *out, size_t size) { // Added 
    }
 }
 
+void mt_div(const float *a, const float *b, float *out, size_t size) { // Added const before a and b to indicate that they shouldnt be changed in this function here.
+   for (size_t i = 0; i < size; i++) {
+      out[i] = a[i] / b[i];
+   }
+}
+
 void mt_sum(const float*a, float* out, size_t n_out, size_t n_in) {
     for (size_t j=0; j< n_out; j++) {
         double temp = 0.0;

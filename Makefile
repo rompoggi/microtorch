@@ -8,4 +8,10 @@ $(LIB): $(SRC)
 clean:
 	rm -rf $(dir $(LIB))
 
-.PHONY: clean
+main: $(LIB)
+	uv run main.py
+
+tests: $(LIB)
+	uv run -m pytest
+
+.PHONY: clean main tests

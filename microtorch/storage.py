@@ -3,6 +3,8 @@
 # Doc for ctypes: https://docs.python.org/3/library/ctypes.html
 
 import ctypes
+
+from microtorch.utils.errors import MicrotorchError
 from .utils.colors import Colors, color
 
 from .kernels.cpu import fill
@@ -11,9 +13,8 @@ from .kernels.cpu import fill
 class Storage:
     def __init__(self, size, device="cpu") -> None:
         self.size = size
-        if device != "cpu":
-            print(color('Warning: we currently only support cpu but you gave ', Colors.YELLOW), color(f"device = {device}", Colors.GREEN))
-            device = "cpu"
+        if device != "cpu": # raise error so we dont have silent bugs for later
+            raise MicrotorchError(f"We currently only support cpu for device, but you have {device}")
         self.device = device
         self.buffer = (ctypes.c_float * size)() # create array of size size. ctypes sets memory to 0 by default.
 

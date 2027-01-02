@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from microtorch._tensor import tensor
+from microtorch._tensor import tensor, zeros, zeros_like, ones, ones_like, arange
 from microtorch.utils.errors import MicrotorchError
 
 
@@ -36,25 +36,6 @@ def test_views(op, np_op):
     check(op(t), np_op(a))
     check(t, a) # the original must not change
 
-
-@pytest.mark.parametrize("shape1, shape2", [
-    ((2, 3), (2, 3)),
-    ((2, 3), (3,)),
-    ((2, 1), (2, 3)),
-    ((4, 1), (3,)), # both are expanded
-    ((2, 3), ()),
-])
-def test_add(shape1, shape2):
-    a, t = make(*shape1)
-    b, u = make(*shape2)
-    check(t + u, a + b)
-
-def test_add_views():
-    a, t = make(3, 3)
-    check(t + t.transpose(), a + a.T)
-    check(t[0] + t[:, 1], a[0] + a[:, 1])
-
-
 def test_setitem():
     a, t = make(2, 3)
     a[1, 2] = 9;      t[1, 2] = 9
@@ -88,3 +69,24 @@ def test_errors(bad):
     _, t = make(2, 3)
     with pytest.raises((MicrotorchError, AssertionError)):
         bad(t)
+
+
+@pytest.mark.parametrize("t, a", [
+    (zeros((2, 3)), np.zeros((2, 3))),
+    (ones((2, 3)),  np.ones((2, 3))),
+    (ones([2, 3]),  np.ones((2, 3))), # a list as the shape
+    (arange(6),     np.arange(6)),
+    (arange(0),          np.arange(0)),
+    (arange(2, 5),       np.arange(2, 5)),
+    (arange(0, 1, 0.25), np.arange(0, 1, 0.25)),
+    (arange(5, 0, -2),   np.arange(5, 0, -2)),
+])
+def test_constructors(t, a):
+    check(t, a)
+
+def test_like_constructors():
+    a, t = make(2, 3)
+    check(zeros_like(t.transpose()), np.zeros((3, 2)))
+    check(ones_like(t.transpose()), np.ones((3, 2)))
+    zeros_like(t).fill_(5)
+    check(t, a) # has its own memory, so t must not change

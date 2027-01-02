@@ -14,7 +14,7 @@ On the use  of AI: I want to restrain myself from using LLMs as much as possible
 
 With [gcc](https://gcc.gnu.org/) installed, compile the cpu kernel `cpu.c` by running:
 ```bash
-make run
+make
 ```
 
 Install [uv](https://docs.astral.sh/uv/) and run:
@@ -22,3 +22,12 @@ Install [uv](https://docs.astral.sh/uv/) and run:
 ```bash
 uv run main.py
 ```
+
+## Tests
+
+To run simple tests on tensor objects, run
+```bash
+uv run -m pytest
+```
+
+note that the tests are not exhaustive yet and there may still be bugs.

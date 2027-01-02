@@ -8,4 +8,4 @@ $(LIB): $(SRC)
 clean:
 	rm -rf $(dir $(LIB))
 
-.PHONY: run clean
+.PHONY: clean

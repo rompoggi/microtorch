@@ -12,16 +12,44 @@ if not LIB.exists(): # check make was run before.
 lib = ctypes.CDLL(LIB)
 
 FloatPtr = ctypes.POINTER(ctypes.c_float)
+
+## Elementwise addition
 lib.mt_add.argtypes = [FloatPtr, FloatPtr, FloatPtr, ctypes.c_size_t]
 lib.mt_add.restype = None
-
-lib.mt_fill.argtypes = [FloatPtr, ctypes.c_float, ctypes.c_size_t]
-lib.mt_fill.restype = None
-
 
 def add(a, b, out):
     assert a.size == b.size == out.size, "Both inputs and outputs must have the same size."
     lib.mt_add(a.buffer, b.buffer, out.buffer, out.size)
 
+## Elementwise fill
+lib.mt_fill.argtypes = [FloatPtr, ctypes.c_float, ctypes.c_size_t]
+lib.mt_fill.restype = None
+
+
 def fill(a, value: float):
     lib.mt_fill(a.buffer, value, a.size)
+
+## Elementwise multiplication
+lib.mt_mul.argtypes = [FloatPtr, FloatPtr, FloatPtr, ctypes.c_size_t]
+lib.mt_mul.restype = None
+
+def mul(a, b, out):
+    assert a.size == b.size == out.size, "Both inputs and outputs must have the same size."
+    lib.mt_mul(a.buffer, b.buffer, out.buffer, out.size)
+
+
+## Sum of tensor entries
+lib.mt_sum.argtypes = [FloatPtr, FloatPtr, ctypes.c_size_t, ctypes.c_size_t]
+lib.mt_sum.restype = None
+
+def sum(a, out, last_dim): # last_dim: for the last dimension
+    assert a.size == last_dim * out.size and a.size % last_dim == 0 and last_dim > 0 
+    return lib.mt_sum(a.buffer, out.buffer, a.size // last_dim, last_dim)
+
+## 2D Matrix Multiplication
+lib.mt_matmul.argtypes = [FloatPtr, FloatPtr, FloatPtr, ctypes.c_size_t, ctypes.c_size_t, ctypes.c_size_t]
+lib.mt_matmul.restype = None
+
+def matmul(a, b, out, left, mid, right):
+    assert (a.size == left * mid) and (b.size == mid * right) and (out.size == left * right)
+    lib.mt_matmul(a.buffer, b.buffer, out.buffer, left, mid, right)

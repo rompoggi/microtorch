@@ -5,7 +5,7 @@ from itertools import product # to compute all indices of a view.
 
 
 from microtorch.storage import Storage
-from microtorch.kernels.cpu import add
+from microtorch.kernels import cpu
 from microtorch.utils.errors import MicrotorchError
 from microtorch.utils.colors import Colors, color
 
@@ -136,7 +136,10 @@ class Tensor:
     ###################################
     def fill_(self, value: float) -> Tensor:
         """Fill the tensor with the specified value in place"""
-        # self.data[list(self._positions())].fill_(value) # probaly faster, not sure hwo to make it elegant though.
+        if self.is_contiguous(): # speed up, avoid python loop
+            self.data.fill_(value)
+            return self
+        # else
         for idx in self._positions():  # Let's KISS: Keep It Simple Stupid
             self.data[idx] = value
         return self
@@ -232,14 +235,104 @@ class Tensor:
     ###################################
     def __add__(self, other: Tensor):
         """Returns a new tensor whose entries are the sum of both tensors"""
-        assert (self.device == other.device), "Both tensors must be on the same device to be added"
-        
+        if isinstance(other, (int, float)): # turn values into tensors so we can do t + 3
+            other = zeros_like(self).fill_(other)
+        assert (self.device == other.device), "Both tensors must be on the same device to be added" # check device after conversion
+
         shape = broadcast_shape(self.shape, other.shape)
         arg1 = self.expand(shape).contiguous()
         arg2 = other.expand(shape).contiguous()
 
         out = zeros(shape, device=self.device)
-        add(arg1.data, arg2.data, out.data)
+        cpu.add(arg1.data, arg2.data, out.data)
+        return out
+    
+
+    def __mul__(self, other):
+        """Returns a new tensor whose entries are the elementwise multiplication of both tensors"""
+        if isinstance(other, (int, float)): # makes input a tensor so we we can do 2 * t
+            other = zeros_like(self).fill_(other)
+        assert (self.device == other.device), "Both tensors must be on the same device to be added" # check device after conversion
+
+        shape = broadcast_shape(self.shape, other.shape)
+        arg1 = self.expand(shape).contiguous()
+        arg2 = other.expand(shape).contiguous()
+
+        out = zeros(shape, device=self.device)
+        cpu.mul(arg1.data, arg2.data, out.data)
+        return out
+    
+    def __radd__(self, other): # self + other
+        return self + other
+    
+    def __rmul__(self, other): # other * self
+        return self * other
+    
+    def __neg__(self): # -self
+        return (-1) * self
+
+    def __sub__(self, other): # self - other
+        return self + (-other)
+
+    def __rsub__(self, other): # other - self
+        return other + (-self)
+    
+    def sum(self, dim=None, keepdim: bool = False):
+        """
+        # from https://docs.pytorch.org/docs/2.16/generated/torch.sum.html#torch.sum
+        - Returns the sum of each row of the input tensor in the given dimension dim. If dim is a list of dimensions, reduce over all of them.
+        - If keepdim is True, the output tensor is of the same size as input except in the dimension(s) dim where it is of size 1. 
+          Otherwise, dim is squeezed (see torch.squeeze()), resulting in the output tensor having 1 (or len(dim)) fewer dimension(s).
+        """
+        if dim is None: # sum over all the tensor
+            inp = self.reshape((-1,))
+        else:
+            dim = range(len(self.shape))[dim]
+            inp = self.permute([i for i in range(len(self.shape)) if i!=dim] + [dim])
+        last_dim = inp.shape[-1] # number of values to sum over, which is size of dim basically.
+    
+        out = zeros(inp.shape[:-1], device=self.device)
+        cpu.sum(inp.contiguous().data, out.data, last_dim)
+        if keepdim:
+            if dim is None:
+                new_shape = (1,) * len(self.shape)
+            else:
+                new_shape = list(self.shape)
+                new_shape[dim] = 1
+            return out.reshape(tuple(new_shape))
+        return out
+
+    def mean(self, dim=None, keepdim: bool = False):
+        out = self.sum(dim, keepdim)
+        N = get_size_from_shape(self.shape) if dim is None else self.shape[dim]
+        return out * (1/N)
+
+    def __matmul__(self, other: Tensor):
+        assert (self.device == other.device), "Both tensors must be on the same device to be matrix-multiplied"
+        
+        lbool = rbool = False # check if we converted input to vectors
+        if len(self.shape) == 1: # turn into a row vector
+            lbool = True
+            self = self.unsqueeze(0)
+            
+        if len(other.shape) == 1: # turn into a column vector
+            rbool = True
+            other = other.unsqueeze(1)
+        
+        assert (len(self.shape) == 2) and (len(other.shape) == 2) and (self.shape[1] == other.shape[0]), "Input tensors have incopatible dimensions."
+
+        left, mid, right = self.shape[0], self.shape[1], other.shape[1]
+        out = zeros((left, right), device=self.device) # because out is set to zero
+        
+        arg1 = self.contiguous()
+        arg2 = other.contiguous()
+        cpu.matmul(arg1.data, arg2.data, out.data, left, mid, right)
+        
+        if rbool:
+            out = out.squeeze(1)
+        if lbool:
+            out = out.squeeze(0)
+
         return out
 
 
@@ -336,3 +429,9 @@ def zeros_like(t):
 
 def ones_like(t):
     return ones(t.shape, device=t.device)
+
+def arange(n: int = 1, device="cpu"):
+    assert n > 0, f"Must have non empty range {n}"
+    t = zeros((n,))
+    t.data[:] = range(n)[:]
+    return t

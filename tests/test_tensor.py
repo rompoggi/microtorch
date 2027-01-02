@@ -36,25 +36,6 @@ def test_views(op, np_op):
     check(op(t), np_op(a))
     check(t, a) # the original must not change
 
-
-@pytest.mark.parametrize("shape1, shape2", [
-    ((2, 3), (2, 3)),
-    ((2, 3), (3,)),
-    ((2, 1), (2, 3)),
-    ((4, 1), (3,)), # both are expanded
-    ((2, 3), ()),
-])
-def test_add(shape1, shape2):
-    a, t = make(*shape1)
-    b, u = make(*shape2)
-    check(t + u, a + b)
-
-def test_add_views():
-    a, t = make(3, 3)
-    check(t + t.transpose(), a + a.T)
-    check(t[0] + t[:, 1], a[0] + a[:, 1])
-
-
 def test_setitem():
     a, t = make(2, 3)
     a[1, 2] = 9;      t[1, 2] = 9

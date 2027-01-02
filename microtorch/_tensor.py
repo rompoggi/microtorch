@@ -2,11 +2,18 @@ from __future__ import annotations
 from math import ceil
 
 from typing import Tuple, List
-from itertools import product # to compute all indices of a view.
+from itertools import product
+
+from numpy import ones_like # to compute all indices of a view.
 
 
+from microtorch import autograd
 from microtorch.storage import Storage
-from microtorch.kernels import cpu
+from microtorch.kernels import cpu  # for kernel calls. Later will just import BACKEND[device] to do that automatically.
+
+from microtorch.autograd import record # to register operations
+from microtorch import autograd
+
 from microtorch.utils.errors import MicrotorchError
 from microtorch.utils.colors import Colors, color
 
@@ -24,15 +31,20 @@ from microtorch.utils.colors import Colors, color
 #           Main Tensor Class           #
 #########################################
 class Tensor:
-    def __init__(self, data: Storage, shape: Tuple[int,...], stride: Tuple[int,...], offset, device = "cpu"):
+    def __init__(self, data: Storage, shape: Tuple[int,...], stride: Tuple[int,...], offset, device = "cpu", requires_grad: bool = False, grad = None, grad_fn = None):
         """No defaults as a new view / tensor should always specify the views"""
         self.data: Storage = data      # data already in storage form
 
         self.shape = shape
-        self.stride = stride  # 
-        self.offset = offset  # 
-
+        self.stride = stride 
+        self.offset = offset
+        
         self.device = device
+        
+        # for autograd
+        self.requires_grad = requires_grad
+        self.grad = grad
+        self.grad_fn = grad_fn
 
     # Visualise
     def __str__(self) -> str: # can be improved, currently shows the full memory but dooesn't distinguish fitered out data from offset and strides.
@@ -161,19 +173,22 @@ class Tensor:
     def view(self, shape, stride) -> Tensor:
         new_shape = tuple(shape) # perhaps I should add shape and stride validaton, but keep it simple here
         new_stride = tuple(stride)
-        return Tensor(self.data, new_shape, new_stride, self.offset, self.device)
+        return Tensor(self.data, new_shape, new_stride, self.offset, self.device) # , self.requires_grad, self.grad, self.grad)
     
     def transpose(self) -> Tensor:  # returns a new view with reversed dims
         new_shape = reversed(self.shape)
         new_stride = reversed(self.stride)
-        return self.view(new_shape, new_stride)
+        out = self.view(new_shape, new_stride)
+        return record(out, [self], lambda g,x: (g.transpose(),))
 
     def permute(self, dims) -> Tensor:
         """Exchange the dimensions """
         assert sorted(dims) == list(range(len(self.shape))), "Dims  must indeed be a permutation of the dimensions"
         new_shape = (self.shape[d] for d in dims)
         new_stride = (self.stride[d] for d in dims)
-        return self.view(new_shape, new_stride)
+        out = self.view(new_shape, new_stride)
+        inverse = [dims.index(i) for i in range(len(dims))]
+        return record(out, [self], lambda g, x: (g.permute(inverse),))
 
     def unsqueeze(self, dim) -> Tensor:
         """Add a dimension of size 1 as the index dim.
@@ -183,8 +198,9 @@ class Tensor:
         # unsqueezing means we just dont have a stride for that new dim
         new_shape = self.shape[:dim] + (1,) + self.shape[dim:]
         new_stride = self.stride[:dim] + (0,) + self.stride[dim:]
-        return self.view(new_shape, new_stride)
-
+        out = self.view(new_shape, new_stride)
+        return record(out, [self], lambda g, x: (g.reshape(x.shape),))
+        
     def squeeze(self, dim=None) -> Tensor:
         """Drop dimensions of size 1, all of them or only dim.
         Example: (1, 2, 1) -> (2,)
@@ -195,11 +211,12 @@ class Tensor:
 
         new_shape = [self.shape[d] for d in dims_to_keep]
         new_stride = [self.stride[d] for d in dims_to_keep]
-        return self.view(new_shape, new_stride)
+        out = self.view(new_shape, new_stride)
+        return record(out, [self], lambda g, x: (g.reshape(x.shape),))
 
     def expand(self, shape) -> Tensor:
-        """Expand tensor to new shape by repeatign dimensions of size 1, without doing copies but working with strides"""
-        m = len(shape) - len(self.shape)
+        """Expand tensor to new shape by repeating dimensions of size 1, without doing copies but working with strides"""
+        m = len(shape) - len(self.shape)    
         assert m >= 0, f"Cannot expand tensor to lower dimension: {len(shape)} vs {len(self.shape)}"
 
         curr_shape = (1, ) * m + self.shape # add left padding with empty dims
@@ -213,7 +230,18 @@ class Tensor:
                 new_stride.append(0)
             else:
                 raise MicrotorchError(f"Cannot expand tensor of shape {self.shape} to shape {shape}")
-        return self.view(shape, new_stride)
+            
+        def sum_to(t, shape): # not used outside of here
+            """Undo an expand: sum t back to shape. Example: (4, 3) -> (4, 1) or (3,)"""
+            while len(t.shape) > len(shape): # undo the left padding
+                t = t.sum(0)
+            for i, d in enumerate(shape):
+                if d == 1 and t.shape[i] != 1: # undo the repetition
+                    t = t.sum(i, keepdim=True)
+            return t
+
+        out = self.view(shape, new_stride)
+        return record(out, [self], lambda g, x: (sum_to(g, x.shape),))
 
 
     def reshape(self, shape) -> Tensor:
@@ -228,37 +256,38 @@ class Tensor:
         assert size == get_size_from_shape(shape), "New shape must have same size as current shape."
         assert all(s >= 0 for s in shape), "All target dimensions must be non negative."
         
-        return Tensor(self.contiguous().data, tuple(shape), get_stride_from_shape(shape), 0, self.device)
+        out = Tensor(self.contiguous().data, tuple(shape), get_stride_from_shape(shape), 0, self.device)
+        return record(out, [self], lambda g, x: (g.reshape(x.shape),))
 
 
     ###################################
     #      Operations on Tensors      #
     ###################################
     
-    def _binary(self, other, kernel):
+    def _binary(self, other, kernel, backward_fn):
         if isinstance(other, (int, float)): # turn values into tensors so we can do t + 3
             other = zeros_like(self).fill_(other)
         assert (self.device == other.device), "Both tensors must be on the same device for this operation" # check device after conversion
 
         shape = broadcast_shape(self.shape, other.shape)
-        arg1 = self.expand(shape).contiguous()
-        arg2 = other.expand(shape).contiguous()
+        x = self.expand(shape)
+        y = other.expand(shape)
 
         out = zeros(shape, device=self.device)
-        kernel(arg1.data, arg2.data, out.data)
-        return out
-        
-    def __add__(self, other: Tensor):
-        return self._binary(other, cpu.add)
-    
-    def __mul__(self, other):
-        return self._binary(other, cpu.mul)
-    
-    def __truediv__(self, other):
-        return self._binary(other, cpu.div)
+        kernel(x.contiguous().data, y.contiguous().data, out.data)
+
+        return record(out, [x, y], backward_fn)
+
+    def __add__(self, other: Tensor): # self + other, z = x + y -> dz/dx = 1, dz/dy = 1
+        return self._binary(other, cpu.add, lambda g, x, y: (g, g))
+
+    def __mul__(self, other): # self * other, z = x * y -> dz/dx = y, dz/dy = x
+        return self._binary(other, cpu.mul, lambda g, x, y: (g * y, g * x))
+
+    def __truediv__(self, other): # self / other, z = x / y -> dz/dx = 1/y, dz/dy = -x/(y*y)
+        return self._binary(other, cpu.div, lambda g, x, y: (g / y, - g * x / (y*y)))
     
     ## basic dundermethods
-    
     def __radd__(self, other): # other + self
         return self + other
     
@@ -307,16 +336,14 @@ class Tensor:
             inp = self.permute([i for i in range(len(self.shape)) if i!=dim] + [dim])
         last_dim = inp.shape[-1] # number of values to sum over, which is size of dim basically.
     
-        out = zeros(inp.shape[:-1], device=self.device)
+        out = zeros(inp.shape[:-1], device=self.device) #
         cpu.sum(inp.contiguous().data, out.data, last_dim)
+        
+        new_shape = tuple(1 if dim is None or i == dim else d for i, d in enumerate(self.shape))
         if keepdim:
-            if dim is None:
-                new_shape = (1,) * len(self.shape)
-            else:
-                new_shape = list(self.shape)
-                new_shape[dim] = 1
-            return out.reshape(tuple(new_shape))
-        return out
+            out = out.reshape(new_shape)
+            
+        return record(out, [self], lambda g, x: (g.reshape(new_shape).expand(x.shape),))
 
     def mean(self, dim=None, keepdim: bool = False):
         # TODO: Implement it for lists of dims, which is done when sum is done.
@@ -324,7 +351,7 @@ class Tensor:
         N = get_size_from_shape(self.shape) if dim is None else self.shape[dim]
         return out * (1/N)
 
-    def __matmul__(self, other: Tensor):
+    def __matmul__(self, other: Tensor): # A @ B
         assert (self.device == other.device), "Both tensors must be on the same device to be matrix-multiplied"
         
         lbool = rbool = False # check if we converted input to vectors
@@ -339,21 +366,29 @@ class Tensor:
         assert (len(self.shape) == 2) and (len(other.shape) == 2) and (self.shape[1] == other.shape[0]), "Input tensors have incopatible dimensions."
 
         left, mid, right = self.shape[0], self.shape[1], other.shape[1]
-        out = zeros((left, right), device=self.device) # because out is set to zero
-        
-        arg1 = self.contiguous()
-        arg2 = other.contiguous()
+
+        out = zeros((left, right), device=self.device)
+
+        arg1 = self.contiguous()  # need inputs contiguous for kernel calls
+        arg2 = other.contiguous() # need inputs contiguous for kernel calls
         cpu.matmul(arg1.data, arg2.data, out.data, left, mid, right)
         
+        out = record(out, [self, other], lambda g, x, y: (g @ y.transpose(), x.transpose() @ g)) # record gradient
+
         if rbool:
             out = out.squeeze(1)
         if lbool:
             out = out.squeeze(0)
 
         return out
+    
+    def backward(self):
+        if get_size_from_shape(self.shape) != 1:
+            raise MicrotorchError("backward() needs a tensor with a single element.")
+        autograd.backward(self, ones_like(self))
 
 
-def tensor(data, device = "cpu") -> Tensor:
+def tensor(data, device = "cpu", requires_grad=False, grad=None, grad_fn = None) -> Tensor:
     if hasattr(data, "tolist"): # numpy arrays, PyTorch, our Tensor class. lists and tuple fall through and work.
         data = data.tolist()
     shape = get_shape(data)
@@ -364,7 +399,7 @@ def tensor(data, device = "cpu") -> Tensor:
     data = Storage(get_size_from_shape(shape), device=device)
     data.buffer[:] = flattened_data[:] # might not be necessary
 
-    return Tensor(data, shape, stride, offset, device)
+    return Tensor(data, shape, stride, offset, device, requires_grad, grad, grad_fn)
 
 ###########################################################
 # Helpers to compute shape, size, stride and flatten arrays
@@ -434,28 +469,28 @@ def broadcast_shape(shape1, shape2):
 # Common constructors
 #####################
 
-def zeros(shape=(1,), device="cpu"):
+def zeros(shape=(1,), device="cpu"): #, requires_grad: bool= False, grad = None, grad_fn = None):
     data = Storage(get_size_from_shape(shape), device)
-    return Tensor(data, tuple(shape), get_stride_from_shape(shape), 0, device)
+    return Tensor(data, tuple(shape), get_stride_from_shape(shape), 0, device) #, requires_grad, grad, grad_fn)
 
-def ones(shape, device="cpu"):
+def ones(shape, device="cpu"): # , requires_grad: bool= False, grad = None, grad_fn = None):
     data = Storage(get_size_from_shape(shape), device)
     data.fill_(1.0)
-    return Tensor(data, tuple(shape), get_stride_from_shape(shape), 0, device)
+    return Tensor(data, tuple(shape), get_stride_from_shape(shape), 0, device) # , requires_grad, grad, grad_fn)
 
 def zeros_like(t):
-    return zeros(t.shape, device=t.device)
+    return zeros(t.shape, device=t.device) # , requires_grad=t.require_grad, grad=t.grad, grad_fn=t.grad_fn)
 
 def ones_like(t):
-    return ones(t.shape, device=t.device)
+    return ones(t.shape, device=t.device) # , requires_grad=t.require_grad, grad=t.grad, grad_fn=t.grad_fn)
 
-def arange(start, end=None, step=1, device="cpu"):
+def arange(start, end=None, step=1, device="cpu"): # , requires_grad: bool= False, grad = None, grad_fn = None):
     """Values from start to end (not included): arange(3) -> [0, 1, 2], arange(2, 5) -> [2, 3, 4]"""
     if end is None: # only one value given, which is the end
         start, end = 0, start
     n = ceil((end - start) / step)
     assert n >= 0, f"Cannot go from {start} to {end} with step {step}"
 
-    t = zeros((n,), device)
+    t = zeros((n,), device) # , requires_grad, grad, grad_fn)
     t.data[:] = [start + i * step for i in range(n)]
     return t
